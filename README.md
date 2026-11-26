@@ -1,29 +1,27 @@
-# SkyGuard AI
+# form. — Fitness planner
 
-SkyGuard AI is a React dashboard backed by a FastAPI telemetry and anomaly-detection service.
+A personalized fitness planner with account sign-up/sign-in, saved profile setup, level-based workouts, a weekly schedule, dietary-style meal ideas, hydration check-ins, progress summaries, and optional supplement guidance.
 
 ## Run locally
 
-From the project directory, start the backend in one terminal:
+Start the API in one terminal:
 
 ```powershell
 python -m pip install -r backend\requirements.txt
 python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-In a second terminal, start the frontend:
+Start the frontend in a second terminal:
 
 ```powershell
 npm install
 npm run dev
 ```
 
-Open the Vite URL shown in the terminal (normally `http://localhost:5173`). The backend API documentation is at `http://localhost:8000/docs`.
+Open the Vite URL (normally `http://localhost:5173`). Account and fitness-profile data are stored by the FastAPI service in `skyguard.db`. Workout, meal, and hydration check-ins are currently held in browser memory and reset on reload.
 
-In PowerShell installations where `npm` is blocked by script execution policy, use `npm.cmd` in place of `npm`.
+The planner uses general wellness guidance, not medical or individualized dietetic advice. Meal examples are not allergen-verified; check ingredients and labels. Consult a qualified professional before changing training or nutrition, especially when managing an injury or health condition.
 
-## Deploy on Render
+## Deployment
 
-The root `render.yaml` defines a public static frontend and a FastAPI backend. In Render, choose **New → Blueprint**, connect this GitHub repository, and apply the blueprint. Once both services are deployed, share the frontend service's `onrender.com` URL.
-
-The frontend reads the backend host from `VITE_API_BASE_URL`; the blueprint connects it to the API service automatically. The free backend may sleep while idle, so its first request can take a little longer. The SQLite database is local to the service and is not durable across redeploys or instance replacement.
+The root `render.yaml` configures the frontend and API services. The frontend uses `VITE_API_BASE_URL`, and `CORS_ORIGINS` controls which frontend origins can use account endpoints. SQLite data on Render's free service is not durable across redeploys or instance replacement; use a persistent database or disk before relying on hosted accounts for long-term storage.

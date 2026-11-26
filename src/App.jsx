@@ -1,1088 +1,751 @@
 import { useEffect, useMemo, useState } from "react";
-import "./App.css";
 import {
-  API_CONFIG,
-  DATA_SOURCE_MODES,
-  ALERT_PRIORITIES,
-  validatePhysicalBounds,
-  calculateRegionalConsensus,
-  createTelemetryStream,
-} from "./services";
+  Activity,
+  ArrowUpRight,
+  Bell,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleCheck,
+  Clock3,
+  Dumbbell,
+  Flame,
+  Heart,
+  LayoutDashboard,
+  Leaf,
+  LogOut,
+  Plus,
+  Salad,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  TrendingUp,
+  Trophy,
+  Utensils,
+  Waves,
+  Zap,
+} from "lucide-react";
+import { authRequest } from "./auth";
+import AuthScreen from "./components/AuthScreen";
+import OnboardingScreen from "./components/OnboardingScreen";
+import "./App.css";
 
-const initialStations = {
-  "ST-01": { id: "ST-01", name: "Automatic Weather Station 01", location: "Karnataka Demo Station", coordinates: { lat: 12.9716, lon: 77.5946 }, history: [27.8, 28.1, 28.4, 28.0, 28.5, 28.3, 28.6, 28.2, 28.4, 28.5], referenceTemperature: 28.5, nearbyTemperature: 28.7, baseHealth: 96, svgPos: { x: 200, y: 110 } },
-  "ST-02": { id: "ST-02", name: "North Regional AWS Node", location: "North Network Node", coordinates: { lat: 13.0827, lon: 77.5877 }, history: [26.2, 26.4, 26.5, 26.3, 26.6, 26.5, 26.7, 26.4, 26.6, 26.5], referenceTemperature: 26.6, nearbyTemperature: 26.8, baseHealth: 94, svgPos: { x: 200, y: 35 } },
-  "ST-03": { id: "ST-03", name: "Central Plains AWS Node", location: "Central Network Node", coordinates: { lat: 12.9250, lon: 77.5898 }, history: [29.0, 29.2, 29.1, 29.3, 29.4, 29.2, 29.5, 29.3, 29.4, 29.2], referenceTemperature: 29.3, nearbyTemperature: 29.4, baseHealth: 91, svgPos: { x: 340, y: 110 } },
-  "ST-04": { id: "ST-04", name: "South Hills AWS Node", location: "South Network Node", coordinates: { lat: 12.8399, lon: 77.6770 }, history: [25.1, 25.3, 25.0, 25.2, 25.4, 25.3, 25.5, 25.2, 25.4, 25.3], referenceTemperature: 25.3, nearbyTemperature: 25.5, baseHealth: 83, svgPos: { x: 200, y: 185 } },
+const levels = ["Beginner", "Intermediate", "Advanced", "Expert"];
+const weekDays = getCurrentWeekDays();
+const todayIndex = (new Date().getDay() + 6) % 7;
+const todayLabel = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+const todayEyebrow = todayLabel.toUpperCase();
+
+const trainingPlans = {
+  Beginner: [
+    { title: "Full body strength", focus: "Full body", duration: "40 min", exercises: [["Goblet squat", "3 × 10", "Legs"], ["Dumbbell bench press", "3 × 10", "Chest"], ["Lat pulldown", "3 × 12", "Back"], ["Dumbbell Romanian deadlift", "3 × 10", "Hamstrings"], ["Plank", "3 × 30 sec", "Core"]] },
+    { title: "Active recovery", focus: "Mobility", duration: "25 min", exercises: [["Easy walk", "15 min", "Cardio"], ["World's greatest stretch", "2 × 6 / side", "Mobility"], ["Cat-cow", "2 × 10", "Mobility"]] },
+    { title: "Full body strength", focus: "Full body", duration: "40 min", exercises: [["Leg press", "3 × 10", "Legs"], ["Seated cable row", "3 × 12", "Back"], ["Dumbbell shoulder press", "3 × 10", "Shoulders"], ["Glute bridge", "3 × 12", "Glutes"], ["Dead bug", "3 × 8 / side", "Core"]] },
+    { title: "Rest & reset", focus: "Recovery", duration: "15 min", exercises: [["Gentle stretching", "10 min", "Mobility"], ["Breathing practice", "5 min", "Recovery"]] },
+    { title: "Full body strength", focus: "Full body", duration: "40 min", exercises: [["Step-ups", "3 × 8 / side", "Legs"], ["Incline dumbbell press", "3 × 10", "Chest"], ["Assisted pull-up", "3 × 8", "Back"], ["Dumbbell hip hinge", "3 × 10", "Glutes"], ["Bird dog", "3 × 8 / side", "Core"]] },
+    { title: "Easy cardio", focus: "Cardio", duration: "30 min", exercises: [["Brisk walk or cycling", "25 min", "Cardio"], ["Full body stretch", "5 min", "Mobility"]] },
+    { title: "Rest day", focus: "Recovery", duration: "—", exercises: [["Take a proper rest", "You're building strength while you recover", "Recovery"]] },
+  ],
+  Intermediate: [
+    { title: "Lower body strength", focus: "Lower body", duration: "50 min", exercises: [["Barbell back squat", "4 × 8", "Quads"], ["Romanian deadlift", "3 × 10", "Hamstrings"], ["Walking lunge", "3 × 10 / side", "Glutes"], ["Leg curl", "3 × 12", "Hamstrings"], ["Calf raise", "3 × 15", "Calves"]] },
+    { title: "Upper body push", focus: "Push", duration: "45 min", exercises: [["Barbell bench press", "4 × 8", "Chest"], ["Overhead press", "3 × 8", "Shoulders"], ["Incline dumbbell press", "3 × 10", "Chest"], ["Cable lateral raise", "3 × 12", "Shoulders"], ["Triceps rope pushdown", "3 × 12", "Arms"]] },
+    { title: "Active recovery", focus: "Mobility", duration: "30 min", exercises: [["Zone 2 cycling", "20 min", "Cardio"], ["Hip & shoulder mobility", "10 min", "Mobility"]] },
+    { title: "Upper body pull", focus: "Pull", duration: "45 min", exercises: [["Lat pulldown", "4 × 8", "Back"], ["Seated cable row", "3 × 10", "Back"], ["Face pull", "3 × 15", "Shoulders"], ["Dumbbell curl", "3 × 10", "Arms"], ["Back extension", "3 × 12", "Back"]] },
+    { title: "Lower body strength", focus: "Lower body", duration: "50 min", exercises: [["Trap bar deadlift", "4 × 6", "Full body"], ["Bulgarian split squat", "3 × 8 / side", "Legs"], ["Hip thrust", "3 × 10", "Glutes"], ["Leg extension", "3 × 12", "Quads"], ["Plank", "3 × 45 sec", "Core"]] },
+    { title: "Full body conditioning", focus: "Conditioning", duration: "35 min", exercises: [["Kettlebell swing", "3 × 12", "Full body"], ["Bike intervals", "6 × 1 min", "Cardio"], ["Farmer carry", "3 × 30 m", "Core"]] },
+    { title: "Rest day", focus: "Recovery", duration: "—", exercises: [["Take a proper rest", "You're building strength while you recover", "Recovery"]] },
+  ],
+  Advanced: [
+    { title: "Lower body · strength", focus: "Lower body", duration: "60 min", exercises: [["Barbell back squat", "5 × 5", "Quads"], ["Pause Romanian deadlift", "4 × 8", "Hamstrings"], ["Walking lunge", "4 × 10 / side", "Glutes"], ["Nordic curl", "3 × 6", "Hamstrings"], ["Standing calf raise", "4 × 12", "Calves"]] },
+    { title: "Upper body · push", focus: "Push", duration: "55 min", exercises: [["Barbell bench press", "5 × 5", "Chest"], ["Seated overhead press", "4 × 8", "Shoulders"], ["Weighted dip", "3 × 8", "Chest"], ["Cable fly", "3 × 12", "Chest"], ["Lateral raise", "4 × 15", "Shoulders"]] },
+    { title: "Zone 2 + mobility", focus: "Recovery", duration: "35 min", exercises: [["Zone 2 cardio", "25 min", "Cardio"], ["Thoracic & hip mobility", "10 min", "Mobility"]] },
+    { title: "Upper body · pull", focus: "Pull", duration: "55 min", exercises: [["Weighted pull-up", "4 × 6", "Back"], ["Barbell row", "4 × 8", "Back"], ["Chest-supported row", "3 × 10", "Back"], ["Face pull", "3 × 15", "Shoulders"], ["EZ-bar curl", "3 × 10", "Arms"]] },
+    { title: "Lower body · volume", focus: "Lower body", duration: "60 min", exercises: [["Front squat", "4 × 8", "Quads"], ["Barbell hip thrust", "4 × 10", "Glutes"], ["Single-leg RDL", "3 × 10 / side", "Hamstrings"], ["Leg extension", "3 × 15", "Quads"], ["Hanging knee raise", "3 × 12", "Core"]] },
+    { title: "Full body conditioning", focus: "Conditioning", duration: "40 min", exercises: [["Power clean", "5 × 3", "Full body"], ["Sled push", "5 × 20 m", "Conditioning"], ["Assault bike", "8 × 30 sec", "Cardio"]] },
+    { title: "Rest day", focus: "Recovery", duration: "—", exercises: [["Take a proper rest", "You're building strength while you recover", "Recovery"]] },
+  ],
+  Expert: [
+    { title: "Lower · maximal strength", focus: "Lower body", duration: "70 min", exercises: [["Competition back squat", "5 × 3", "Quads"], ["Deficit deadlift", "4 × 5", "Posterior chain"], ["Pause front squat", "3 × 5", "Quads"], ["Nordic curl", "4 × 6", "Hamstrings"], ["Weighted carry", "4 × 30 m", "Core"]] },
+    { title: "Upper · maximal strength", focus: "Push", duration: "65 min", exercises: [["Competition bench press", "5 × 3", "Chest"], ["Weighted chin-up", "4 × 5", "Back"], ["Push press", "4 × 5", "Shoulders"], ["Close-grip bench", "3 × 6", "Triceps"], ["Rear delt fly", "4 × 15", "Shoulders"]] },
+    { title: "Recovery & aerobic base", focus: "Recovery", duration: "40 min", exercises: [["Zone 2 cardio", "30 min", "Cardio"], ["Individual mobility work", "10 min", "Mobility"]] },
+    { title: "Pull · hypertrophy", focus: "Pull", duration: "65 min", exercises: [["Weighted pull-up", "5 × 5", "Back"], ["Pendlay row", "4 × 6", "Back"], ["Single-arm cable row", "3 × 10", "Back"], ["Reverse pec deck", "4 × 15", "Shoulders"], ["Incline dumbbell curl", "4 × 10", "Arms"]] },
+    { title: "Lower · hypertrophy", focus: "Lower body", duration: "65 min", exercises: [["Paused front squat", "4 × 6", "Quads"], ["Barbell hip thrust", "4 × 8", "Glutes"], ["Good morning", "3 × 8", "Hamstrings"], ["Leg press", "3 × 12", "Legs"], ["Ab wheel rollout", "4 × 10", "Core"]] },
+    { title: "Athletic conditioning", focus: "Conditioning", duration: "45 min", exercises: [["Power clean", "6 × 2", "Full body"], ["Sled push", "6 × 20 m", "Conditioning"], ["Rowing intervals", "6 × 45 sec", "Cardio"]] },
+    { title: "Full rest", focus: "Recovery", duration: "—", exercises: [["Take a proper rest", "Adapt your next training block to how you feel", "Recovery"]] },
+  ],
 };
 
-const AI_MODULES = [
-  { id: "M01", name: "Physical Bounds & Telemetry Validation", role: "Validates WMO physical limits and packet freshness before processing." },
-  { id: "M02", name: "Station Digital Twin Profiler", role: "Maintains running statistical envelopes (mean, variance, normal bounds)." },
-  { id: "M03", name: "Z-Score Statistical Spike Detector", role: "Evaluates standard deviations to detect high-rate transient spikes." },
-  { id: "M04", name: "OLS Trend Drift Detection Engine", role: "Applies linear regression across moving windows to detect progressive drift." },
-  { id: "M05", name: "Zero-Variance Freeze Diagnostic", role: "Monitors delta rates to catch stuck ADC sensors and transmission loops." },
-  { id: "M06", name: "Oscillation & Noise Analyzer", role: "Counts derivative sign flips to isolate electrical EMI or loose wiring." },
-  { id: "M07", name: "Haversine Spatial Consensus Engine", role: "Applies inverse-distance weighting across neighboring AWS nodes." },
-  { id: "M08", name: "Multi-Source Data Trust Scorer", role: "Aggregates 5 weighted reliability sub-scores (0-100)." },
-  { id: "M09", name: "Operational Risk Classifier", role: "Determines severity impact across 5 alert priority bands." },
-  { id: "M10", name: "Root Cause & Predictive Maintenance Engine", role: "Produces normalized probability distributions and maintenance forecasts." },
+const defaultMeals = [
+  { time: "8:00 AM", name: "Breakfast", description: "Greek yogurt, berries & oats", calories: 420, protein: 28, carbs: 50, fats: 12, icon: "sun" },
+  { time: "12:30 PM", name: "Lunch", description: "Chicken, brown rice & greens", calories: 580, protein: 42, carbs: 62, fats: 18, icon: "lunch" },
+  { time: "4:00 PM", name: "Pre-workout", description: "Banana & a handful of almonds", calories: 210, protein: 6, carbs: 28, fats: 10, icon: "snack" },
+  { time: "7:30 PM", name: "Dinner", description: "Salmon, roasted potato & broccoli", calories: 640, protein: 38, carbs: 48, fats: 24, icon: "dinner" },
 ];
 
-const scenarioPresets = {
-  normal: { name: "Normal Data", currentValue: 28.4, humidity: 64, wind: 12, rainfall: 0, freshness: 98, communication: "ONLINE", health: 96, history: [27.8, 28.1, 28.4, 28.0, 28.5, 28.3, 28.6, 28.2, 28.4, 28.5] },
-  spike: { name: "Sensor Spike", currentValue: 42.7, humidity: 64, wind: 12, rainfall: 0, freshness: 96, communication: "ONLINE", health: 55, history: [27.8, 28.1, 28.4, 28.0, 28.5, 28.3, 28.6, 28.2, 28.4, 42.7] },
-  drift: { name: "Sensor Drift", currentValue: 33.2, humidity: 62, wind: 11, rainfall: 0, freshness: 97, communication: "ONLINE", health: 72, history: [27.5, 27.8, 28.2, 28.7, 29.3, 30.0, 30.7, 31.4, 32.1, 33.2] },
-  frozen: { name: "Frozen Sensor", currentValue: 28.4, humidity: 64, wind: 12, rainfall: 0, freshness: 42, communication: "UNSTABLE", health: 48, history: [28.4, 28.4, 28.4, 28.4, 28.4, 28.4, 28.4, 28.4, 28.4, 28.4] },
-  noise: { name: "Noisy Sensor", currentValue: 34.6, humidity: 63, wind: 12, rainfall: 0, freshness: 95, communication: "ONLINE", health: 58, history: [28.1, 35.0, 24.3, 38.1, 27.0, 36.4, 25.6, 34.8, 26.9, 34.6] },
-};
+const navItems = [
+  { label: "Dashboard", icon: LayoutDashboard },
+  { label: "Workouts", icon: Dumbbell },
+  { label: "Nutrition", icon: Salad },
+  { label: "Supplements", icon: Leaf },
+  { label: "Progress", icon: TrendingUp },
+];
 
-const stages = ["Detected", "Investigating", "Decision", "Action Taken", "Resolved"];
-
-export default function App() {
-  const [screen, setScreen] = useState("home");
-  const [scenario, setScenario] = useState("normal");
-  const [selectedStationId, setSelectedStationId] = useState("ST-01");
-  const [dataSourceMode] = useState(DATA_SOURCE_MODES.WEBSOCKET);
-  const [incidentStage, setIncidentStage] = useState(null);
-  const [demoMode, setDemoMode] = useState(false);
-  const [showArchView, setShowArchView] = useState(false);
-  const [showAIModuleMatrix, setShowAIModuleMatrix] = useState(false);
-
-  const [incidentCounter, setIncidentCounter] = useState(1);
-  const [activeIncidentId, setActiveIncidentId] = useState(null);
-  const [incidentHistory, setIncidentHistory] = useState([]);
-  const [packetSeq, setPacketSeq] = useState(1001);
-  const [apiStatus, setApiStatus] = useState({ connected: false, mode: "CONNECTING..." });
-
-  const currentStation = initialStations[selectedStationId] || initialStations["ST-01"];
-  const currentPreset = scenarioPresets[scenario];
-
-  const [liveAnalysis, setLiveAnalysis] = useState({
-    name: currentPreset.name,
-    type: "NORMAL",
-    severity: "INFO",
-    sensorHealth: currentPreset.health,
-    communication: currentPreset.communication,
-    freshness: currentPreset.freshness,
-    risk: "LOW",
-    riskScore: 12,
-    alert: false,
-    alertTitle: "No Active Anomaly",
-    alertDescription: "Connecting to real-time telemetry stream...",
-    sensorData: { temperature: currentPreset.currentValue, humidity: currentPreset.humidity, wind: currentPreset.wind, rainfall: currentPreset.rainfall },
-    history: currentPreset.history,
-    nearbyTemperature: currentStation.nearbyTemperature,
-    referenceTemperature: currentStation.referenceTemperature,
-    trust: 96,
-    trustBreakdown: { baseline: 25, regional: 25, reference: 20, freshness: 14, communication: 15 },
-    confidence: 96,
-    classification: "Normal Behaviour",
-    rootCause: "No significant sensor anomaly detected",
-    recommendation: "Continue normal automatic monitoring.",
-    prediction: "Nominal operation. No failure vector detected.",
-    message: "Awaiting live telemetry packet broadcast.",
-    rootProbabilities: [{ name: "Reliable Reading", value: 96 }, { name: "Micro Variation", value: 4 }],
-    stationProfile: null,
-  });
-
-  const [liveData, setLiveData] = useState(liveAnalysis.sensorData);
-
-  const [incidentLog, setIncidentLog] = useState([
-    {
-      stage: "System Started",
-      message: "SkyGuard AI real-time streaming engine initialized. WebSocket pipeline ready.",
-      time: new Date().toLocaleTimeString(),
-    },
-  ]);
-
-  useEffect(() => {
-    const stream = createTelemetryStream(
-      selectedStationId,
-      (payload) => {
-        setLiveAnalysis(payload);
-        setLiveData(payload.sensorData);
-        if (payload.packetSeq) setPacketSeq(payload.packetSeq);
-        setApiStatus({ connected: true, mode: "WEBSOCKET STREAMING" });
-      },
-      (err) => {
-        console.warn("[SkyGuard] Stream offline:", err);
-        setApiStatus({ connected: false, mode: "STREAM RECONNECTING..." });
-      }
-    );
-
-    return () => stream.close();
-  }, [selectedStationId]);
-
-  const handleScenarioChange = async (newScenario) => {
-    setScenario(newScenario);
-    try {
-      await fetch(`${API_CONFIG.httpBase}/scenario`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stationId: selectedStationId, scenario: newScenario }),
-      });
-    } catch (e) {
-      console.warn("Could not dispatch scenario:", e);
-    }
-  };
-
-  useEffect(() => {
-    const currentTime = new Date().toLocaleTimeString();
-
-    if (!liveAnalysis.alert) {
-      setIncidentStage(null);
-      setActiveIncidentId(null);
-      return;
-    }
-
-    const incidentFingerprint = `${currentStation.id}::${liveAnalysis.type}`;
-
-    setIncidentHistory((prevHistory) => {
-      const existingActiveIncident = prevHistory.find(
-        (inc) => inc.fingerprint === incidentFingerprint && inc.status !== "Resolved" && inc.status !== "False Positive"
-      );
-
-      if (existingActiveIncident) {
-        setActiveIncidentId(existingActiveIncident.id);
-        setIncidentStage(existingActiveIncident.status);
-        return prevHistory.map((inc) =>
-          inc.id === existingActiveIncident.id
-            ? { ...inc, lastObservedTime: currentTime, observedReading: liveData.temperature, dataTrust: liveAnalysis.trust }
-            : inc
-        );
-      }
-
-      const incidentId = `SG-INC-${String(incidentCounter).padStart(4, "0")}`;
-      const newIncident = {
-        id: incidentId,
-        fingerprint: incidentFingerprint,
-        stationId: currentStation.id,
-        stationName: currentStation.name,
-        scenario: liveAnalysis.name,
-        anomalyType: liveAnalysis.type,
-        classification: liveAnalysis.classification,
-        severity: liveAnalysis.severity,
-        dataTrust: liveAnalysis.trust,
-        aiConfidence: liveAnalysis.confidence,
-        risk: liveAnalysis.risk,
-        riskScore: liveAnalysis.riskScore,
-        sensorHealth: liveAnalysis.sensorHealth,
-        status: "Detected",
-        detectionTime: currentTime,
-        lastObservedTime: currentTime,
-        resolutionTime: null,
-        resolutionDetails: null,
-        rootCause: liveAnalysis.rootCause,
-        recommendation: liveAnalysis.recommendation,
-        evidenceSnapshot: {
-          observedValue: liveAnalysis.sensorData.temperature,
-          baselineMean: liveAnalysis.stationProfile ? liveAnalysis.stationProfile.rollingMean : 28.4,
-          regionalConsensus: liveAnalysis.nearbyTemperature,
-          referenceModel: currentStation.referenceTemperature,
-          trustBreakdown: { ...liveAnalysis.trustBreakdown },
-        },
-      };
-
-      fetch(`${API_CONFIG.httpBase}/incidents`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newIncident),
-      }).catch((e) => console.warn("Incident persistence offline:", e));
-
-      setActiveIncidentId(incidentId);
-      setIncidentCounter((c) => c + 1);
-      setIncidentStage("Detected");
-
-      setIncidentLog((prev) => [
-        ...prev.slice(-9),
-        { stage: "Detected", message: `Stream event: ${incidentId} registered for ${liveAnalysis.classification} on ${currentStation.id}.`, time: currentTime },
-      ]);
-
-      return [newIncident, ...prevHistory];
-    });
-  }, [liveAnalysis]);
-
-  const changeIncidentStage = (targetAction) => {
-    if (!activeIncidentId) return;
-    const currentTime = new Date().toLocaleTimeString();
-
-    if (targetAction === "FALSE_POSITIVE") {
-      setIncidentHistory((prev) =>
-        prev.map((inc) =>
-          inc.id === activeIncidentId
-            ? { ...inc, status: "False Positive", resolutionTime: currentTime, resolutionDetails: "Marked as genuine environmental event after multi-source spatial consensus." }
-            : inc
-        )
-      );
-      setIncidentStage("Resolved");
-      setIncidentLog((prev) => [
-        ...prev,
-        { stage: "False Positive", message: `Incident ${activeIncidentId} classified as verified natural microclimate event.`, time: currentTime },
-      ]);
-      return;
-    }
-
-    const currentIndex = stages.indexOf(incidentStage);
-    let newIndex = currentIndex;
-    if (targetAction === "next" && currentIndex < stages.length - 1) newIndex = currentIndex + 1;
-    if (targetAction === "previous" && currentIndex > 0) newIndex = currentIndex - 1;
-    if (newIndex === currentIndex) return;
-
-    const newStage = stages[newIndex];
-    setIncidentStage(newStage);
-    setIncidentHistory((prev) =>
-      prev.map((inc) =>
-        inc.id === activeIncidentId
-          ? { ...inc, status: newStage, resolutionTime: newStage === "Resolved" ? currentTime : inc.resolutionTime, resolutionDetails: newStage === "Resolved" ? "Diagnostic and operational verification complete." : inc.resolutionDetails }
-          : inc
-      )
-    );
-
-    setIncidentLog((prev) => [
-      ...prev,
-      { stage: newStage, message: `Incident ${activeIncidentId} moved to ${newStage}.`, time: currentTime },
-    ]);
-  };
-
-  const baseline = (
-    liveAnalysis.history.slice(0, -1).reduce((a, b) => a + b, 0) /
-    (liveAnalysis.history.length - 1)
-  ).toFixed(1);
-
-  const currentStageIndex = incidentStage ? stages.indexOf(incidentStage) : -1;
-
-  const stations = Object.keys(initialStations).map((id) => {
-    const st = initialStations[id];
-    const isCurrent = id === selectedStationId;
+function getCurrentWeekDays() {
+  const monday = new Date();
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(monday);
+    date.setDate(monday.getDate() + index);
     return {
-      id: st.id,
-      location: st.location,
-      status: isCurrent ? liveAnalysis.communication : "ONLINE",
-      health: isCurrent ? liveAnalysis.sensorHealth : st.baseHealth,
-      current: isCurrent,
+      short: date.toLocaleDateString("en-US", { weekday: "short" }),
+      date: date.getDate(),
     };
   });
+}
 
-  const timeline = [
-    `WebSocket frame received from ${currentStation.name} (${currentStation.id}) [Seq #${packetSeq}]`,
-    `Physical Bounds Validation: Within WMO meteorological thresholds`,
-    `Haversine Spatial Consensus: Regional consensus calculated at ${liveAnalysis.nearbyTemperature}°C`,
-    `Station Digital Twin Profile: Rolling Mean ${baseline}°C, Normal variation ±${liveAnalysis.stationProfile?.normalVariation || 0.5}°C`,
-    `Anomaly Diagnosis: ${liveAnalysis.classification} (${liveAnalysis.confidence}% certainty)`,
-    `Multi-Source Data Trust: ${liveAnalysis.trust}% (Baseline ${liveAnalysis.trustBreakdown?.baseline}/25, Regional ${liveAnalysis.trustBreakdown?.regional}/25)`,
-    `Operational Risk: ${liveAnalysis.risk} (${liveAnalysis.riskScore}/100) -> Priority: ${liveAnalysis.severity}`,
-  ];
+function createPersonalizedPlan(profile, level) {
+  const templates = trainingPlans[level];
+  const sessions = templates.filter((item) => item.focus !== "Recovery");
+  let sessionIndex = 0;
+  return weekDays.map(({ short }) => {
+    if (!profile.training_days.includes(short)) {
+      return {
+        title: "Rest & reset",
+        focus: "Recovery",
+        duration: "—",
+        exercises: [["Rest day", "Take time to recover", "Recovery"]],
+      };
+    }
 
-  // =====================================================
-  // SCREEN: COMMAND & ALERT CENTRE
-  // =====================================================
+    const template = sessions[sessionIndex % sessions.length];
+    sessionIndex += 1;
+    return {
+      ...template,
+      duration: `${profile.session_minutes} min`,
+      exercises: template.exercises.map(([name, reps, muscle]) => [
+        adaptExerciseForHome(name, profile),
+        reps,
+        muscle,
+      ]),
+    };
+  });
+}
 
-  if (screen === "command") {
+function adaptExerciseForHome(name, profile) {
+  if (profile.location !== "Home") return name;
+  const equipment = new Set(profile.equipment);
+  const hasDumbbells = equipment.has("Dumbbells");
+  const hasBands = equipment.has("Resistance bands");
+  const lowerName = name.toLowerCase();
+
+  if (/squat|leg press|leg extension|lunge|step-up/.test(lowerName)) {
+    return hasDumbbells ? "Dumbbell squat or split squat" : "Bodyweight squat or split squat";
+  }
+  if (/bench|chest press|weighted dip/.test(lowerName)) {
+    return hasDumbbells ? "Dumbbell floor press" : "Incline push-up";
+  }
+  if (/row|pulldown|pull-up|chin-up/.test(lowerName)) {
+    return hasDumbbells ? "One-arm dumbbell row" : hasBands ? "Resistance-band row" : "Prone Y-T-W raise";
+  }
+  if (/deadlift|romanian|hinge|good morning/.test(lowerName)) {
+    return hasDumbbells ? "Dumbbell hip hinge" : "Glute bridge";
+  }
+  if (/leg curl|nordic/.test(lowerName)) return "Hamstring walkout";
+  if (/cable|face pull|pec deck|lateral raise/.test(lowerName)) {
+    return hasBands ? "Resistance-band shoulder exercise" : hasDumbbells ? "Dumbbell shoulder exercise" : "Shoulder mobility";
+  }
+  if (/sled|bike|rowing interval|power clean|kettlebell swing/.test(lowerName)) {
+    return "Low-impact conditioning intervals";
+  }
+  return name;
+}
+
+function createMeals(preference, foodAvoidances = "") {
+  let mealPlan = defaultMeals;
+  if (preference === "Vegan") {
+    mealPlan = [
+      { ...defaultMeals[0], description: "Soy yogurt, berries & oats", calories: 390, protein: 20, carbs: 55, fats: 11 },
+      { ...defaultMeals[1], description: "Chickpeas, quinoa & greens", calories: 560, protein: 22, carbs: 78, fats: 15 },
+      { ...defaultMeals[2], description: "Banana & peanut butter", calories: 250, protein: 8, carbs: 35, fats: 11 },
+      { ...defaultMeals[3], description: "Tofu, roasted potato & broccoli", calories: 590, protein: 28, carbs: 55, fats: 24 },
+    ];
+  } else if (preference === "Vegetarian") {
+    mealPlan = [
+      defaultMeals[0],
+      { ...defaultMeals[1], description: "Lentils, brown rice & greens", calories: 550, protein: 24, carbs: 82, fats: 10 },
+      { ...defaultMeals[2], description: "Banana & a handful of almonds" },
+      { ...defaultMeals[3], description: "Paneer, roasted potato & broccoli", calories: 650, protein: 32, carbs: 55, fats: 28 },
+    ];
+  } else if (preference === "Pescatarian") {
+    mealPlan = [
+      defaultMeals[0],
+      { ...defaultMeals[1], description: "Egg, brown rice & greens", calories: 540, protein: 24, carbs: 58, fats: 20 },
+      defaultMeals[2],
+      { ...defaultMeals[3], description: "Salmon, roasted potato & broccoli" },
+    ];
+  } else if (preference === "Halal") {
+    mealPlan = [
+      defaultMeals[0],
+      { ...defaultMeals[1], description: "Chickpeas, brown rice & greens", calories: 550, protein: 21, carbs: 80, fats: 13 },
+      defaultMeals[2],
+      { ...defaultMeals[3], description: "Lentils, roasted potato & broccoli", calories: 570, protein: 23, carbs: 86, fats: 12 },
+    ];
+  }
+
+  const avoidances = foodAvoidances.toLowerCase();
+  if (/peanut/.test(avoidances) && mealPlan[2].description.toLowerCase().includes("peanut")) {
+    mealPlan = [...mealPlan];
+    mealPlan[2] = { ...mealPlan[2], description: "Banana & pumpkin seeds", calories: 230, protein: 7, carbs: 34, fats: 9 };
+  }
+  if (/tree nuts?|almond|cashew|walnut|hazelnut|pistachio/.test(avoidances) && mealPlan[2].description.toLowerCase().includes("almond")) {
+    mealPlan = [...mealPlan];
+    mealPlan[2] = { ...mealPlan[2], description: "Banana & pumpkin seeds", calories: 230, protein: 7, carbs: 34, fats: 9 };
+  }
+  if (/soy/.test(avoidances)) {
+    mealPlan = [...mealPlan];
+    if (/soy/.test(mealPlan[0].description.toLowerCase())) {
+      mealPlan[0] = { ...mealPlan[0], description: "Chia pudding, berries & fruit", calories: 360, protein: 12, carbs: 52, fats: 12 };
+    }
+    if (/tofu/.test(mealPlan[3].description.toLowerCase())) {
+      mealPlan[3] = { ...mealPlan[3], description: "Lentils, roasted potato & broccoli", calories: 570, protein: 23, carbs: 86, fats: 12 };
+    }
+  }
+  if (/egg/.test(avoidances) && /egg/.test(mealPlan[1].description.toLowerCase())) {
+    mealPlan = [...mealPlan];
+    mealPlan[1] = { ...mealPlan[1], description: "Chickpeas, brown rice & greens", calories: 550, protein: 21, carbs: 80, fats: 13 };
+  }
+  if (/milk|dairy|lactose/.test(avoidances)) {
+    mealPlan = [...mealPlan];
+    if (/yogurt|greek yogurt/.test(mealPlan[0].description.toLowerCase())) {
+      mealPlan[0] = { ...mealPlan[0], description: "Dairy-free yogurt, berries & oats", calories: 390, protein: 15, carbs: 55, fats: 11 };
+    }
+    if (/paneer/.test(mealPlan[3].description.toLowerCase())) {
+      mealPlan[3] = { ...mealPlan[3], description: "Lentils, roasted potato & broccoli", calories: 570, protein: 23, carbs: 86, fats: 12 };
+    }
+  }
+  if (/fish|salmon/.test(avoidances) && mealPlan[3].description.toLowerCase().includes("salmon")) {
+    mealPlan = [...mealPlan];
+    mealPlan[3] = { ...mealPlan[3], description: "Lentils, roasted potato & broccoli", calories: 570, protein: 23, carbs: 86, fats: 12 };
+  }
+  return mealPlan;
+}
+
+function App() {
+  const [authState, setAuthState] = useState({ loading: true, user: null, profile: null });
+  const [connectionError, setConnectionError] = useState("");
+  const [retryAuth, setRetryAuth] = useState(0);
+  const [showProfileSetup, setShowProfileSetup] = useState(false);
+  const [appError, setAppError] = useState("");
+  const [activePage, setActivePage] = useState("Dashboard");
+  const level = authState.profile?.experience || "Beginner";
+  const goal = authState.profile?.goal || "Build strength";
+  const [selectedDay, setSelectedDay] = useState(todayIndex);
+  const [completed, setCompleted] = useState({});
+  const [checkedMeals, setCheckedMeals] = useState({});
+  const [waterGlasses, setWaterGlasses] = useState(0);
+  const [showLevelMenu, setShowLevelMenu] = useState(false);
+  const [showGoalMenu, setShowGoalMenu] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    authRequest("/auth/me")
+      .then((account) => {
+        if (active) {
+          setAuthState({ ...account, loading: false });
+          setConnectionError("");
+        }
+      })
+      .catch((error) => {
+        if (!active) return;
+        setAuthState({ loading: false, user: null, profile: null });
+        if (error.status !== 401) {
+          setConnectionError("We couldn’t reach the account service. Make sure the fitness API is running, then retry.");
+        }
+      });
+    return () => { active = false; };
+  }, [retryAuth]);
+
+  const profile = authState.profile;
+  const plan = useMemo(
+    () => profile ? createPersonalizedPlan(profile, level) : trainingPlans[level],
+    [profile, level],
+  );
+  const mealItems = useMemo(
+    () => createMeals(profile?.dietary_preference, profile?.food_avoidances),
+    [profile?.dietary_preference, profile?.food_avoidances],
+  );
+  const workout = plan[selectedDay];
+  const workoutKey = `${level}-${selectedDay}`;
+  const isWorkoutComplete = Boolean(completed[workoutKey]);
+  const exercisesDone = isWorkoutComplete ? workout.exercises.length : 0;
+  const weeklyTarget = plan.filter((item) => item.focus !== "Recovery").length;
+  const weekCompletion = useMemo(
+    () => Object.keys(completed).filter((key) => {
+      if (!key.startsWith(`${level}-`) || !completed[key]) return false;
+      const dayIndex = Number(key.slice(level.length + 1));
+      return plan[dayIndex]?.focus !== "Recovery";
+    }).length,
+    [completed, level, plan],
+  );
+
+  const handleAuthenticated = (account) => {
+    setAuthState({ ...account, loading: false });
+    setConnectionError("");
+    setActivePage("Dashboard");
+  };
+
+  const handleProfileComplete = (account) => {
+    setAuthState({ ...account, loading: false });
+    setShowProfileSetup(false);
+    setAppError("");
+  };
+
+  const updateProfile = async (changes) => {
+    try {
+      const account = await authRequest("/auth/profile", {
+        method: "PUT",
+        body: { ...profile, ...changes },
+      });
+      setAuthState({ ...account, loading: false });
+      setAppError("");
+    } catch (error) {
+      setAppError(error.message || "We couldn’t update your plan. Please try again.");
+    }
+  };
+
+  const signOut = async () => {
+    try {
+      await authRequest("/auth/logout", { method: "POST" });
+      setAuthState({ loading: false, user: null, profile: null });
+      setCompleted({});
+      setCheckedMeals({});
+      setWaterGlasses(0);
+      setConnectionError("");
+    } catch (error) {
+      setAppError(error.message || "We couldn’t sign you out. Please try again.");
+    }
+  };
+
+  const toggleWorkout = () => {
+    setCompleted((previous) => ({ ...previous, [workoutKey]: !previous[workoutKey] }));
+  };
+
+  const pageTitle = {
+    Dashboard: "Your space to get stronger",
+    Workouts: "Training that meets you where you are",
+    Nutrition: "Fuel your progress",
+    Supplements: "The support, not the shortcut",
+    Progress: "Small wins add up",
+  }[activePage];
+
+  if (authState.loading) {
+    return <main className="auth-loading"><span className="brand-mark"><Activity size={21} /></span><p>Getting your space ready…</p></main>;
+  }
+  if (!authState.user) {
     return (
-      <main className="app command-page">
-        <nav className="navbar">
-          <div>
-            <p className="logo-small">SKYGUARD</p>
-            <h2>COMMAND & ALERT CENTRE</h2>
-          </div>
-          <div className="dashboard-actions">
-            <button className="secondary-button" onClick={() => setShowArchView(!showArchView)}>
-              {showArchView ? "Hide Architecture" : "🏛 System Architecture"}
-            </button>
-            <button className="secondary-button" onClick={() => setShowAIModuleMatrix(!showAIModuleMatrix)}>
-              {showAIModuleMatrix ? "Hide AI Matrix" : "🧠 10 AI Modules"}
-            </button>
-            <button className="secondary-button" onClick={() => setScreen("dashboard")}>
-              ← Dashboard
-            </button>
-          </div>
-        </nav>
-
-        {showArchView && (
-          <section className="analytics-section">
-            <p className="panel-label">SIH ARCHITECTURAL BLUEPRINT</p>
-            <h2>SkyGuard Real-Time Ingestion & Reliability Architecture</h2>
-            <div className="analytics-grid">
-              <div className="analytics-card">
-                <span>01 INGESTION</span>
-                <strong>WebSocket Stream</strong>
-                <p>Bidirectional async telemetry</p>
-              </div>
-              <div className="analytics-card">
-                <span>02 VALIDATION</span>
-                <strong>WMO Bounds Filter</strong>
-                <p>Physical limit & delta checks</p>
-              </div>
-              <div className="analytics-card">
-                <span>03 DIGITAL TWIN</span>
-                <strong>Statistical Profile</strong>
-                <p>Rolling mean & envelope</p>
-              </div>
-              <div className="analytics-card">
-                <span>04 AI ANOMALY</span>
-                <strong>Statistical Engines</strong>
-                <p>Z-Score, OLS, Freeze, Noise</p>
-              </div>
-              <div className="analytics-card">
-                <span>05 SPATIAL</span>
-                <strong>Haversine Consensus</strong>
-                <p>Inverse-distance AWS weights</p>
-              </div>
-              <div className="analytics-card">
-                <span>06 TRUST ENGINE</span>
-                <strong>5-Factor Reliability</strong>
-                <p>Transparent 0-100 score</p>
-              </div>
-              <div className="analytics-card">
-                <span>07 RISK CLASSIFIER</span>
-                <strong>5-Tier Priorities</strong>
-                <p>CRITICAL to INFO</p>
-              </div>
-              <div className="analytics-card">
-                <span>08 PERSISTENCE</span>
-                <strong>SQLite Database</strong>
-                <p>Immutable snapshot history</p>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {showAIModuleMatrix && (
-          <section className="analytics-section">
-            <p className="panel-label">TECHNICAL AUDIT</p>
-            <h2>10 Defensible AI/ML Intelligence Modules</h2>
-            <div className="notification-list">
-              {AI_MODULES.map((m) => (
-                <div className="notification-card" key={m.id}>
-                  <span>{m.id}</span>
-                  <div>
-                    <strong>{m.name}</strong>
-                    <p>{m.role}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        <section className="dashboard-header">
-          <div>
-            <p className="eyebrow">OPERATIONAL COMMAND</p>
-            <h1>Command Centre</h1>
-            <p className="description">
-              Centralized AI decision dispatch, telemetry status, immutable incident history, and sensor forecasting.
-            </p>
-          </div>
-        </section>
-
-        <section className="demo-control-section">
-          <div className="demo-control-header">
-            <div>
-              <p className="panel-label">SIH DEMONSTRATION MODE</p>
-              <h2>Guided Evaluator Demonstration</h2>
-              <p>Execute live sequence demonstrating multi-source consensus, anomaly detection, and resolution.</p>
-            </div>
-            <button className={demoMode ? "secondary-button" : "primary-button"} onClick={() => setDemoMode(!demoMode)}>
-              {demoMode ? "Exit Demo Mode" : "▶ Start Guided Demo"}
-            </button>
-          </div>
-
-          {demoMode && (
-            <div className="demo-flow">
-              <div className="demo-flow-step demo-active">
-                <div className="demo-icon">📡</div>
-                <div>
-                  <strong>Step 1: Baseline</strong>
-                  <p>Confirm ST-01 agrees with regional nodes.</p>
-                </div>
-              </div>
-              <div className="demo-flow-arrow">↓</div>
-              <div className="demo-flow-step">
-                <div className="demo-icon">⚡</div>
-                <div>
-                  <strong>Step 2: Inject Spike</strong>
-                  <p>Click 'Sensor Spike' (42.7°C vs 28.5°C consensus).</p>
-                </div>
-              </div>
-              <div className="demo-flow-arrow">↓</div>
-              <div className="demo-flow-step">
-                <div className="demo-icon">🧠</div>
-                <div>
-                  <strong>Step 3: AI Diagnosis</strong>
-                  <p>Inspect Z-Score, Data Trust drop, and Root Cause.</p>
-                </div>
-              </div>
-              <div className="demo-flow-arrow">↓</div>
-              <div className="demo-flow-step">
-                <div className="demo-icon">🛡</div>
-                <div>
-                  <strong>Step 4: Lifecycle Action</strong>
-                  <p>Step through FSM or flag as False Positive.</p>
-                </div>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {liveAnalysis.alert ? (
-          <section className={`alert-banner severity-${liveAnalysis.severity.toLowerCase()}`}>
-            <div>
-              <span>🚨 ACTIVE INCIDENT [{liveAnalysis.severity}]</span>
-              <h2>{liveAnalysis.alertTitle}</h2>
-              <p>{liveAnalysis.alertDescription}</p>
-            </div>
-            <strong>{liveAnalysis.severity}</strong>
-          </section>
-        ) : (
-          <section className="alert-banner safe-alert">
-            <div>
-              <span>✓ SYSTEM NOMINAL</span>
-              <h2>No Active Incidents</h2>
-              <p>{liveAnalysis.alertDescription}</p>
-            </div>
-            <strong>NORMAL</strong>
-          </section>
-        )}
-
-        <section className="command-grid">
-          <div className="command-card">
-            <p className="panel-label">OPERATIONAL DIRECTIVE</p>
-            <h2>{liveAnalysis.alert ? "Action Required" : "Supervisory Mode"}</h2>
-            <p>{liveAnalysis.recommendation}</p>
-            <strong>Diagnostic Confidence: {liveAnalysis.confidence}%</strong>
-          </div>
-
-          <div className="command-card">
-            <p className="panel-label">PREDICTIVE MAINTENANCE</p>
-            <h2>Sensor Health Forecast</h2>
-            <div className="health-meter">
-              <div className="health-fill" style={{ width: `${liveAnalysis.sensorHealth}%` }} />
-            </div>
-            <strong>{liveAnalysis.sensorHealth}% HEALTH</strong>
-            <p>{liveAnalysis.prediction}</p>
-          </div>
-        </section>
-
-        <section className="analytics-section">
-          <p className="panel-label">TRANSPARENT RELIABILITY METRICS</p>
-          <h2>Data Trust & Risk Diagnostics</h2>
-          <div className="analytics-grid">
-            <div className="analytics-card">
-              <span>DATA TRUST</span>
-              <strong>{liveAnalysis.trust}%</strong>
-              <p>
-                Baseline: {liveAnalysis.trustBreakdown?.baseline}/25 • Regional: {liveAnalysis.trustBreakdown?.regional}/25
-              </p>
-            </div>
-            <div className="analytics-card">
-              <span>AI CONFIDENCE</span>
-              <strong>{liveAnalysis.confidence}%</strong>
-              <p>Classification certainty</p>
-            </div>
-            <div className="analytics-card">
-              <span>RISK SCORE</span>
-              <strong>{liveAnalysis.riskScore}/100</strong>
-              <p>{liveAnalysis.risk} Priority Level</p>
-            </div>
-            <div className="analytics-card">
-              <span>STREAM STATUS</span>
-              <strong>{apiStatus.mode}</strong>
-              <p>Packet Seq #{packetSeq}</p>
-            </div>
-          </div>
-        </section>
-
-        <section className="incident-history-section">
-          <div className="history-header">
-            <div>
-              <p className="panel-label">IMMUTABLE DATABASE</p>
-              <h2>Structured Incident History</h2>
-              <p>Preserves exact evidence snapshots at the moment of incident occurrence.</p>
-            </div>
-          </div>
-
-          {incidentHistory.length === 0 ? (
-            <div className="finding">
-              <strong>No Incidents Logged</strong>
-              <p>Network operating within nominal statistical thresholds.</p>
-            </div>
-          ) : (
-            <div className="incident-log">
-              {incidentHistory.map((incident) => (
-                <div className="incident-log-item" key={incident.id}>
-                  <div className="incident-log-marker">!</div>
-                  <div className="incident-log-content">
-                    <div className="incident-log-top">
-                      <strong>{incident.id}</strong>
-                      <span className={`status-pill ${incident.status === "False Positive" ? "status-safe" : ""}`}>
-                        {incident.status}
-                      </span>
-                    </div>
-                    <p>
-                      Station: <strong>{incident.stationId}</strong> • Type: <strong>{incident.anomalyType}</strong> • Severity: <strong>{incident.severity}</strong>
-                    </p>
-                    {incident.evidenceSnapshot && (
-                      <p style={{ fontSize: "0.85rem", color: "#64748b" }}>
-                        Snapshot: Observed {incident.evidenceSnapshot.observedValue}°C | Regional Consensus {incident.evidenceSnapshot.regionalConsensus}°C | Trust {incident.dataTrust}%
-                      </p>
-                    )}
-                    <p>
-                      Detected: {incident.detectionTime} {incident.resolutionTime ? `• Closed: ${incident.resolutionTime}` : ""}
-                    </p>
-                    {incident.resolutionDetails && (
-                      <p>
-                        <strong>Resolution:</strong> {incident.resolutionDetails}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      </main>
+      <AuthScreen
+        onAuthenticated={handleAuthenticated}
+        connectionError={connectionError}
+        onRetry={() => { setConnectionError(""); setAuthState((current) => ({ ...current, loading: true })); setRetryAuth((value) => value + 1); }}
+      />
+    );
+  }
+  if (!profile || showProfileSetup) {
+    return (
+      <OnboardingScreen
+        user={authState.user}
+        initialProfile={profile}
+        onComplete={handleProfileComplete}
+        onCancel={profile ? () => setShowProfileSetup(false) : undefined}
+      />
     );
   }
 
-  // =====================================================
-  // SCREEN: INVESTIGATION CENTRE
-  // =====================================================
-
-  if (screen === "investigation") {
-    return (
-      <main className="app investigation-page">
-        <nav className="navbar">
-          <div>
-            <p className="logo-small">SKYGUARD</p>
-            <h2>AI INVESTIGATION CENTRE</h2>
-          </div>
-          <button className="secondary-button" onClick={() => setScreen("dashboard")}>
-            ← Dashboard
-          </button>
-        </nav>
-
-        <section className="investigation-header">
-          <div>
-            <p className="eyebrow">DIAGNOSTIC INTELLIGENCE</p>
-            <h1>AI Investigation Report</h1>
-            <p className="description">
-              Explainable multi-source evidence verification, root cause estimation, and physical bounds checking.
-            </p>
-          </div>
-        </section>
-
-        <section className="investigation-summary">
-          <div className="summary-card">
-            <span>DATA TRUST</span>
-            <strong>{liveAnalysis.trust}%</strong>
-            <small>
-              Base: {liveAnalysis.trustBreakdown?.baseline}/25 | Reg: {liveAnalysis.trustBreakdown?.regional}/25
-            </small>
-          </div>
-          <div className="summary-card">
-            <span>SENSOR HEALTH</span>
-            <strong>{liveAnalysis.sensorHealth}%</strong>
-            <small>Transducer Stability</small>
-          </div>
-          <div className="summary-card">
-            <span>AI CONFIDENCE</span>
-            <strong>{liveAnalysis.confidence}%</strong>
-            <small>Multi-Source Agreement</small>
-          </div>
-        </section>
-
-        <section className="evidence-section">
-          <p className="panel-label">MULTI-SOURCE CONSENSUS MATRIX</p>
-          <h2>Evidence Comparison</h2>
-
-          <div className="comparison-grid">
-            <div>
-              <span>AWS SENSOR</span>
-              <strong>{liveData.temperature}°C</strong>
-              <small>{currentStation.name}</small>
-            </div>
-            <div>
-              <span>HISTORICAL BASELINE</span>
-              <strong>{baseline}°C</strong>
-              <small>Digital Twin Rolling Mean</small>
-            </div>
-            <div>
-              <span>REGIONAL HAVERSINE</span>
-              <strong>{liveAnalysis.nearbyTemperature}°C</strong>
-              <small>Inverse-distance weighted</small>
-            </div>
-            <div>
-              <span>NUMERICAL REFERENCE</span>
-              <strong>{liveAnalysis.referenceTemperature}°C</strong>
-              <small>Regional Model</small>
-            </div>
-          </div>
-
-          <div className="finding">
-            <strong>{liveAnalysis.classification}</strong>
-            <p>{liveAnalysis.message}</p>
-          </div>
-        </section>
-
-        <section className="investigation-flow">
-          <div className="investigation-step">
-            <div className="step-number">01</div>
-            <div>
-              <p className="panel-label">PROBABILISTIC HYPOTHESIS</p>
-              <h2>AI Root Cause Breakdown</h2>
-              <div className="finding">
-                <strong>{liveAnalysis.rootCause}</strong>
-              </div>
-              <div className="probability-list">
-                {liveAnalysis.rootProbabilities.map((item) => (
-                  <div key={item.name}>
-                    <div className="probability-label">
-                      <span>{item.name}</span>
-                      <strong>{item.value}%</strong>
-                    </div>
-                    <div className="probability-track">
-                      <div className="probability-fill" style={{ width: `${item.value}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="investigation-step">
-            <div className="step-number">02</div>
-            <div>
-              <p className="panel-label">DECISION LINEAGE</p>
-              <h2>Explainable AI Reasoning</h2>
-              <div className="incident-timeline">
-                {timeline.map((item, index) => (
-                  <div className="timeline-item" key={index}>
-                    <span>{index + 1}</span>
-                    <p>{item}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="investigation-step">
-            <div className="step-number">03</div>
-            <div>
-              <p className="panel-label">ACTION DISPATCH</p>
-              <h2>Operational Response</h2>
-              <div className="finding">
-                <strong>Recommended Procedure</strong>
-                <p>{liveAnalysis.recommendation}</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {liveAnalysis.stationProfile && (
-          <section className="analytics-section">
-            <p className="panel-label">DIGITAL TWIN PROFILE</p>
-            <h2>Station Baseline Parameters ({currentStation.id})</h2>
-            <div className="analytics-grid">
-              <div className="analytics-card">
-                <span>ROLLING MEAN</span>
-                <strong>{liveAnalysis.stationProfile.rollingMean}°C</strong>
-              </div>
-              <div className="analytics-card">
-                <span>NORMAL VARIATION</span>
-                <strong>±{liveAnalysis.stationProfile.normalVariation}°C</strong>
-              </div>
-              <div className="analytics-card">
-                <span>MINIMUM</span>
-                <strong>{liveAnalysis.stationProfile.minimum}°C</strong>
-              </div>
-              <div className="analytics-card">
-                <span>MAXIMUM</span>
-                <strong>{liveAnalysis.stationProfile.maximum}°C</strong>
-              </div>
-            </div>
-            <div className="finding">
-              <strong>
-                Nominal Operating Envelope (±2σ): {liveAnalysis.stationProfile.expectedRange[0]}°C to {liveAnalysis.stationProfile.expectedRange[1]}°C
-              </strong>
-            </div>
-          </section>
-        )}
-      </main>
-    );
-  }
-
-  // =====================================================
-  // SCREEN: CONTROL CENTRE DASHBOARD
-  // =====================================================
-
-  if (screen === "dashboard") {
-    return (
-      <main className="app dashboard">
-        <nav className="navbar">
-          <div>
-            <p className="logo-small">SKYGUARD</p>
-            <h2>AI CONTROL CENTRE</h2>
-          </div>
-          <div className="system-status">
-            <span className="status-dot" />
-            STREAM: {apiStatus.mode} (Seq #{packetSeq})
-          </div>
-        </nav>
-
-        <section className="dashboard-header">
-          <div>
-            <p className="eyebrow">CRITICAL INFRASTRUCTURE DATA RELIABILITY</p>
-            <h1>Network Control Centre</h1>
-            <p className="description">
-              Continuous multi-station validation, transparent data trust calculation, and automated incident triage.
-            </p>
-          </div>
-          <div className="dashboard-actions">
-            <button className="secondary-button" onClick={() => setScreen("command")}>
-              Command Centre
-            </button>
-            <button className="secondary-button" onClick={() => setScreen("home")}>
-              ← Back
-            </button>
-          </div>
-        </section>
-
-        <section className="metrics dashboard-metrics">
-          <div className="metric-card">
-            <span>DATA TRUST</span>
-            <strong>{liveAnalysis.trust}%</strong>
-            <p className="metric-info">
-              Baseline: {liveAnalysis.trustBreakdown?.baseline}/25 • Reg: {liveAnalysis.trustBreakdown?.regional}/25
-            </p>
-          </div>
-          <div className="metric-card">
-            <span>OPERATIONAL RISK</span>
-            <strong>{liveAnalysis.risk}</strong>
-            <p className="metric-info">Risk Score {liveAnalysis.riskScore}/100</p>
-          </div>
-          <div className="metric-card">
-            <span>ACTIVE ALERTS</span>
-            <strong>{liveAnalysis.alert ? "01" : "00"}</strong>
-            <p className="metric-info">{liveAnalysis.alert ? liveAnalysis.severity : "All Stations Nominal"}</p>
-          </div>
-        </section>
-
-        {liveAnalysis.alert ? (
-          <section className={`dashboard-alert severity-${liveAnalysis.severity.toLowerCase()}`}>
-            <div>
-              <span>🚨 ACTIVE RELIABILITY ALERT [{liveAnalysis.severity}]</span>
-              <strong>{liveAnalysis.alertTitle}</strong>
-              <p>{liveAnalysis.alertDescription}</p>
-            </div>
-            <button className="primary-button" onClick={() => setScreen("investigation")}>
-              Investigate →
-            </button>
-          </section>
-        ) : (
-          <section className="dashboard-alert safe-dashboard-alert">
-            <div>
-              <span>✓ NETWORK NOMINAL</span>
-              <strong>Zero Unresolved Incidents</strong>
-              <p>AWS sensor data is validated against spatial consensus and historical envelopes.</p>
-            </div>
-            <button className="primary-button" onClick={() => setScreen("investigation")}>
-              View Diagnostics →
-            </button>
-          </section>
-        )}
-
-        {/* INCIDENT LIFECYCLE CONTROLS */}
-        {liveAnalysis.alert && (
-          <section className="incident-lifecycle-section">
-            <div className="history-header">
-              <div>
-                <p className="panel-label">ACTIVE INCIDENT RESOLUTION</p>
-                <h2>Lifecycle State Machine: {activeIncidentId}</h2>
-                <p>Track investigation progression or mark as verified natural meteorological occurrence.</p>
-              </div>
-            </div>
-
-            <div className="lifecycle-container">
-              {stages.map((stage, index) => (
-                <div className="lifecycle-wrapper" key={stage}>
-                  <div
-                    className={
-                      index < currentStageIndex
-                        ? "lifecycle-step lifecycle-complete"
-                        : index === currentStageIndex
-                        ? "lifecycle-step lifecycle-current"
-                        : "lifecycle-step"
-                    }
-                  >
-                    <div className="lifecycle-number">{index < currentStageIndex ? "✓" : index + 1}</div>
-                    <strong>{stage}</strong>
-                  </div>
-                  {index < stages.length - 1 && (
-                    <div
-                      className={
-                        index < currentStageIndex ? "lifecycle-line lifecycle-line-complete" : "lifecycle-line"
-                      }
-                    />
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <div className="lifecycle-controls">
-              <button
-                className="secondary-button"
-                onClick={() => changeIncidentStage("previous")}
-                disabled={currentStageIndex === 0}
-              >
-                ← Previous Stage
-              </button>
-              <button
-                className="primary-button"
-                onClick={() => changeIncidentStage("next")}
-                disabled={currentStageIndex === stages.length - 1}
-              >
-                Next Stage →
-              </button>
-              <button
-                className="secondary-button"
-                style={{ borderColor: "#10b981", color: "#10b981" }}
-                onClick={() => changeIncidentStage("FALSE_POSITIVE")}
-              >
-                Flag as Genuine Event (False Positive)
-              </button>
-            </div>
-          </section>
-        )}
-
-        {/* SCENARIO SELECTION BUTTONS */}
-        <section className="scenario-section">
-          <div>
-            <p className="panel-label">TESTBENCH CONTROLS</p>
-            <h2>Simulate Anomaly Scenarios</h2>
-            <p>Inject real-time faults to test multi-source validation and automated triage.</p>
-          </div>
-          <div className="scenario-buttons">
-            {Object.keys(scenarioPresets).map((key) => (
-              <button
-                key={key}
-                className={scenario === key ? "scenario-active" : ""}
-                onClick={() => handleScenarioChange(key)}
-              >
-                {scenarioPresets[key].name}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {/* STATION TELEMETRY PANEL */}
-        <section className="station-grid">
-          <div className="station-panel">
-            <div className="panel-header">
-              <div>
-                <p className="panel-label">CURRENT STATION</p>
-                <h2>{currentStation.name}</h2>
-                <small>📍 {currentStation.location} ({currentStation.coordinates.lat}, {currentStation.coordinates.lon})</small>
-              </div>
-              <span className="live-badge">
-                <span className="status-dot" />
-                {liveAnalysis.communication}
-              </span>
-            </div>
-
-            <div className="sensor-grid">
-              <div className="sensor-card">
-                <span>🌡 TEMPERATURE</span>
-                <strong>{liveData.temperature}°C</strong>
-                <small>{liveAnalysis.type}</small>
-              </div>
-              <div className="sensor-card">
-                <span>💧 HUMIDITY</span>
-                <strong>{liveData.humidity}%</strong>
-                <small>Nominal bounds [0-100]</small>
-              </div>
-              <div className="sensor-card">
-                <span>💨 WIND SPEED</span>
-                <strong>{liveData.wind} km/h</strong>
-                <small>Vector telemetry</small>
-              </div>
-              <div className="sensor-card">
-                <span>🌧 RAINFALL</span>
-                <strong>{liveData.rainfall} mm</strong>
-                <small>Cumulative tipping bucket</small>
-              </div>
-            </div>
-          </div>
-
-          <div className="ai-panel">
-            <p className="panel-label">AI TRUST ENGINE</p>
-            <h2>Calculated Reliability</h2>
-            <div
-              className={
-                liveAnalysis.alert
-                  ? `trust-circle trust-warning severity-${liveAnalysis.severity.toLowerCase()}`
-                  : "trust-circle"
-              }
-            >
-              <strong>{liveAnalysis.trust}%</strong>
-              <span>DATA TRUST</span>
-            </div>
-
-            <div className="ai-message">
-              <div>
-                <strong>{liveAnalysis.classification}</strong>
-                <p>Operational Risk: {liveAnalysis.risk}</p>
-                <p>Haversine Consensus: {liveAnalysis.nearbyTemperature}°C</p>
-              </div>
-            </div>
-
-            <button className="primary-button" onClick={() => setScreen("investigation")}>
-              View Full Investigation →
-            </button>
-          </div>
-        </section>
-
-        {/* INTERACTIVE GEOGRAPHICAL TOPOLOGY MESH */}
-        <section className="network-section">
-          <div className="history-header">
-            <div>
-              <p className="panel-label">SPATIAL CONSENSUS TOPOLOGY</p>
-              <h2>Haversine Mesh & Network Nodes</h2>
-              <p>Visualizing inverse-distance weighting links across AWS installations.</p>
-            </div>
-          </div>
-
-          <div className="topology-container">
-            <svg className="topology-svg" viewBox="0 0 400 220">
-              {/* Distance links between ST-01 and neighbors */}
-              <line x1="200" y1="110" x2="200" y2="35" className="topology-line" />
-              <line x1="200" y1="110" x2="340" y2="110" className="topology-line" />
-              <line x1="200" y1="110" x2="200" y2="185" className="topology-line" />
-
-              {/* Station Nodes */}
-              {Object.keys(initialStations).map((id) => {
-                const node = initialStations[id];
-                const isActive = id === selectedStationId;
-                return (
-                  <g
-                    key={id}
-                    className={`topology-node ${isActive ? "active-node" : ""}`}
-                    transform={`translate(${node.svgPos.x}, ${node.svgPos.y})`}
-                    onClick={() => setSelectedStationId(id)}
-                  >
-                    <circle r={isActive ? 22 : 18} />
-                    <text y="4">{id}</text>
-                    <text y="32" fill="#94a3b8" fontSize="9">
-                      {node.location.split(" ")[0]}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
-        </section>
-
-        {/* OFFICIAL INCIDENT REPORT DOSSIER */}
-        <section className="incident-report-section">
-          <div className="history-header">
-            <div>
-              <p className="panel-label">OPERATIONAL AUDIT</p>
-              <h2>Incident Documentation Dossier</h2>
-              <p>Formatted for formal verification and archival export.</p>
-            </div>
-            <button className="primary-button" onClick={() => window.print()}>
-              🖨 Export Official Dossier
-            </button>
-          </div>
-
-          <div className={`incident-report ${liveAnalysis.alert ? `severity-${liveAnalysis.severity.toLowerCase()}` : "safe-alert"}`}>
-            <div className="report-top">
-              <div>
-                <span className="report-id">DOSSIER REF: {activeIncidentId || "SG-SYS-NOMINAL"}</span>
-                <h3>AUTOMATIC WEATHER STATION DATA INTEGRITY AUDIT</h3>
-                <p>Governing Standard: WMO-No. 8 Measurement & Validation Guidelines</p>
-              </div>
-              <div className="report-status">
-                <span>TRIAGE STATUS</span>
-                <strong>{liveAnalysis.alert ? incidentStage || "DETECTED" : "NOMINAL"}</strong>
-              </div>
-            </div>
-
-            <div className="report-grid">
-              <div className="report-item">
-                <span>STATION IDENTIFIER</span>
-                <strong>{currentStation.id} ({currentStation.location})</strong>
-              </div>
-              <div className="report-item">
-                <span>TRANSDUCER HEALTH</span>
-                <strong>{liveAnalysis.sensorHealth}%</strong>
-              </div>
-              <div className="report-item">
-                <span>DATA TRUST INDEX</span>
-                <strong>{liveAnalysis.trust}/100</strong>
-              </div>
-              <div className="report-item">
-                <span>PRIORITY RATING</span>
-                <strong>{liveAnalysis.alert ? liveAnalysis.severity : "INFO / ROUTINE"}</strong>
-              </div>
-            </div>
-
-            <div className="report-details">
-              <div>
-                <span>DIAGNOSTIC EVIDENCE SUMMARY</span>
-                <p>{liveAnalysis.message} Telemetry evaluated against Haversine regional consensus ({liveAnalysis.nearbyTemperature}°C) and digital twin baseline ({baseline}°C).</p>
-              </div>
-              <div>
-                <span>PRESCRIBED MITIGATION</span>
-                <p>{liveAnalysis.recommendation}</p>
-              </div>
-            </div>
-          </div>
-        </section>
-      </main>
-    );
-  }
-
-  // =====================================================
-  // SCREEN: HOME / LANDING
-  // =====================================================
+  const firstName = authState.user.name.trim().split(/\s+/)[0];
 
   return (
-    <main className="app">
-      <section className="hero">
-        <div className="status">
-          <span className="status-dot" />
-          SYSTEM OPERATIONAL
-        </div>
-        <p className="eyebrow">SKYGUARD AI</p>
-        <h1>
-          Intelligent Weather Data
-          <br />
-          Reliability Platform
-        </h1>
-        <p className="description">
-          Multi-source consensus validation, station-specific digital twins, statistical anomaly diagnosis, and automated incident dispatch for Automatic Weather Stations.
-        </p>
+    <div className="app-shell">
+      <aside className="sidebar">
+        <a className="brand" href="#" onClick={(event) => { event.preventDefault(); setActivePage("Dashboard"); }}>
+          <span className="brand-mark"><Activity size={21} strokeWidth={2.6} /></span>
+          <span>form<span className="brand-period">.</span></span>
+        </a>
 
-        <div className="metrics">
-          <div className="metric-card">
-            <span>AI MODULES</span>
-            <strong>10</strong>
-          </div>
-          <div className="metric-card">
-            <span>ACTIVE STATIONS</span>
-            <strong>04</strong>
-          </div>
-          <div className="metric-card">
-            <span>INGESTION STREAM</span>
-            <strong>WEBSOCKET</strong>
-          </div>
+        <div className="sidebar-section-label">MENU</div>
+        <nav className="side-nav" aria-label="Main navigation">
+          {navItems.map(({ label, icon: Icon }) => (
+            <button
+              aria-label={label}
+              className={`nav-item ${activePage === label ? "active" : ""}`}
+              key={label}
+              onClick={() => setActivePage(label)}
+            >
+              <Icon size={18} strokeWidth={1.9} />
+              <span>{label}</span>
+              {label === "Workouts" && <span className="nav-count">{profile.training_days.length}</span>}
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar-section-label tools-label">YOUR PLAN</div>
+        <div className="goal-picker">
+          <button className="sidebar-goal" onClick={() => setShowGoalMenu((value) => !value)} aria-expanded={showGoalMenu}>
+            <span className="goal-icon"><Target size={17} /></span>
+            <span className="goal-copy"><small>Current goal</small><strong>{goal}</strong></span>
+            <ChevronDown size={15} />
+          </button>
+          {showGoalMenu && (
+            <div className="goal-menu">
+              {["Build strength", "Improve fitness", "Weight management", "Build consistency"].map((item) => (
+                <button key={item} className={goal === item ? "selected" : ""} onClick={() => { updateProfile({ goal: item }); setShowGoalMenu(false); }}>
+                  {item}{goal === item && <Check size={14} />}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        <button className="primary-button" onClick={() => setScreen("dashboard")}>
-          Enter Control Centre →
-        </button>
-      </section>
-    </main>
+        <div className="sidebar-bottom">
+          <div className="coach-card">
+            <span className="coach-spark"><Sparkles size={16} /></span>
+            <strong>A little help goes a long way.</strong>
+            <p>Your plan adapts as you do. Keep showing up.</p>
+            <button onClick={() => setActivePage("Progress")}>See your progress <ArrowUpRight size={14} /></button>
+            <div className="coach-orb" />
+          </div>
+          <button className="nav-item settings-button" onClick={() => setShowProfileSetup(true)}>
+            <Settings size={18} /><span>Plan settings</span>
+          </button>
+          <button className="nav-item signout-button" aria-label="Sign out" onClick={signOut}>
+            <LogOut size={18} /><span>Sign out</span>
+          </button>
+          <div className="profile-button">
+            <span className="avatar">{authState.user.name.slice(0, 1).toUpperCase()}</span>
+            <span className="profile-copy"><strong>{authState.user.name}</strong><small>{authState.user.email}</small></span>
+          </div>
+        </div>
+      </aside>
+
+      <main className="main-area">
+        <header className="topbar">
+          <div className="breadcrumb"><span>My workspace</span><ChevronRight size={14} /><strong>{activePage}</strong></div>
+          <div className="topbar-actions">
+            <span className="today-label"><span className="live-dot" /> {todayLabel}</span>
+            <button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><i /></button>
+            <span className="top-avatar">{authState.user.name.slice(0, 1).toUpperCase()}</span>
+          </div>
+        </header>
+
+        <div className="content-wrap">
+          <div className="page-heading">
+            <div>
+              <p className="eyebrow">{activePage === "Dashboard" ? todayEyebrow : "YOUR PERSONAL PLAN"}</p>
+              <h1>{activePage === "Dashboard" ? <>Good to see you, {firstName} <span className="wave">✳</span></> : pageTitle}</h1>
+              <p className="heading-subtitle">{activePage === "Dashboard" ? "Your plan is built around your week, your goals, and your pace." : "Built around your goals, your experience, and a pace you can sustain."}</p>
+            </div>
+            <div className="level-control">
+              <span className="level-label">YOUR LEVEL</span>
+              <button className="level-select" onClick={() => setShowLevelMenu((value) => !value)} aria-expanded={showLevelMenu}>
+                <span className="level-indicator" />{level}<ChevronDown size={15} />
+              </button>
+              {showLevelMenu && (
+                <div className="level-menu">
+                  {levels.map((item) => (
+                    <button key={item} className={level === item ? "selected" : ""} onClick={() => { updateProfile({ experience: item }); setShowLevelMenu(false); }}>
+                      <span>{item}</span>{level === item && <Check size={15} />}
+                    </button>
+                  ))}
+                  <p>Choose the level that best matches your recent training experience.</p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {appError && <p className="app-error-banner" role="alert">{appError}</p>}
+          {profile.limitations && (activePage === "Dashboard" || activePage === "Workouts") && (
+            <div className="profile-caution"><ShieldCheck size={16} /><span><strong>Your movement note:</strong> {profile.limitations} The planner can’t assess or adapt injuries; check with a qualified professional before exercising.</span></div>
+          )}
+
+          {(activePage === "Dashboard" || activePage === "Workouts") && (
+            <WorkoutPage
+              level={level}
+              plan={plan}
+              selectedDay={selectedDay}
+              setSelectedDay={setSelectedDay}
+              workout={workout}
+              isWorkoutComplete={isWorkoutComplete}
+              exercisesDone={exercisesDone}
+              toggleWorkout={toggleWorkout}
+              completed={completed}
+              weekCompletion={weekCompletion}
+              weeklyTarget={weeklyTarget}
+              mealsLogged={Object.values(checkedMeals).filter(Boolean).length}
+              waterGlasses={waterGlasses}
+              showSummary={activePage === "Dashboard"}
+            />
+          )}
+          {activePage === "Nutrition" && (
+            <NutritionPage checkedMeals={checkedMeals} setCheckedMeals={setCheckedMeals} mealItems={mealItems} profile={profile} />
+          )}
+          {activePage === "Supplements" && <SupplementsPage />}
+          {activePage === "Progress" && (
+            <ProgressPage completed={completed} weekCompletion={weekCompletion} weeklyTarget={weeklyTarget} level={level} />
+          )}
+
+          {activePage === "Dashboard" && (
+            <div className="bottom-grid">
+              <NutritionSummary checkedMeals={checkedMeals} setCheckedMeals={setCheckedMeals} mealItems={mealItems} profile={profile} />
+              <HydrationCard waterGlasses={waterGlasses} setWaterGlasses={setWaterGlasses} />
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
   );
 }
+
+function WorkoutPage({ level, plan, selectedDay, setSelectedDay, workout, isWorkoutComplete, exercisesDone, toggleWorkout, completed, weekCompletion, weeklyTarget, mealsLogged, waterGlasses, showSummary }) {
+  return (
+    <>
+      {showSummary && (
+        <section className="stats-grid" aria-label="Weekly training summary">
+          <StatCard icon={Dumbbell} label="WORKOUTS THIS WEEK" value={`${weekCompletion}`} suffix={`/ ${weeklyTarget}`} trend="Sessions logged" tone="orange" />
+          <StatCard icon={Target} label="PLANNED TRAINING" value={`${weeklyTarget}`} suffix="days" trend="Adjusted to your level" tone="coral" />
+          <StatCard icon={Utensils} label="MEALS LOGGED TODAY" value={`${mealsLogged}`} suffix="/ 4" trend="A flexible daily guide" tone="blue" />
+          <StatCard icon={Waves} label="WATER GLASSES" value={`${waterGlasses}`} suffix="/ 8" trend="Sip to thirst" tone="green" />
+        </section>
+      )}
+
+      {showSummary && (
+        <section className="hero-card">
+          <div className="hero-text">
+            <span className="hero-kicker"><span className="sparkle-small">✳</span> YOUR WEEKLY RHYTHM</span>
+            <h2>Progress isn’t<br />always loud.</h2>
+            <p>Showing up for yourself, one session at a time. That’s where the real change happens.</p>
+            <button className="hero-button" onClick={() => setSelectedDay(todayIndex)}>See today’s workout <ArrowUpRight size={16} /></button>
+          </div>
+          <div className="hero-art" aria-hidden="true">
+            <div className="sun-shape" />
+            <div className="art-ring ring-one" /><div className="art-ring ring-two" />
+            <div className="art-figure"><span className="figure-head" /><span className="figure-body" /><span className="figure-arm left" /><span className="figure-arm right" /><span className="figure-leg left" /><span className="figure-leg right" /></div>
+            <span className="art-star star-one">✳</span><span className="art-star star-two">✦</span>
+            <div className="art-caption">STRONGER, AT YOUR OWN PACE</div>
+          </div>
+          <div className="hero-pagination"><i className="current" /><i /><i /></div>
+        </section>
+      )}
+
+      <section className="workout-section">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">YOUR TRAINING PLAN</p>
+            <h2>{showSummary ? "This week, at a glance" : `${level} training plan`}</h2>
+          </div>
+          <button className="text-button" onClick={() => setSelectedDay((selectedDay + 1) % 7)}>View full plan <ArrowUpRight size={15} /></button>
+        </div>
+        <div className="week-strip">
+          {weekDays.map((day, index) => {
+            const isComplete = completed[`${level}-${index}`];
+            return (
+              <button key={day.short} className={`day-button ${selectedDay === index ? "selected" : ""} ${isComplete ? "completed" : ""}`} onClick={() => setSelectedDay(index)}>
+                <span>{day.short}</span><strong>{day.date}</strong>
+                {isComplete ? <CircleCheck size={14} /> : <i className={index === todayIndex ? "day-dot today" : "day-dot"} />}
+              </button>
+            );
+          })}
+        </div>
+        <div className="workout-card">
+          <div className="workout-card-top">
+            <div className="workout-icon"><Dumbbell size={20} /></div>
+            <div className="workout-title">
+              <div className="workout-tags"><span className="tag-primary">{workout.focus}</span><span className="tag-muted">{level} plan</span></div>
+              <h3>{workout.title}</h3>
+              <p><Clock3 size={14} /> {workout.duration} <span className="tag-divider">·</span> {workout.exercises.length} exercises</p>
+            </div>
+            <button className={`complete-button ${isWorkoutComplete ? "done" : ""}`} onClick={toggleWorkout}>
+              {isWorkoutComplete ? <><Check size={15} /> Completed</> : workout.focus === "Recovery" ? <><Check size={15} /> Log recovery</> : <><Plus size={15} /> Mark complete</>}
+            </button>
+          </div>
+          <div className="exercise-list">
+            {workout.exercises.map(([name, reps, muscle], index) => (
+              <div className={`exercise-row ${isWorkoutComplete ? "exercise-done" : ""}`} key={`${name}-${index}`}>
+                <span className="exercise-index">{String(index + 1).padStart(2, "0")}</span>
+                <span className="exercise-name">{name}</span>
+                <span className="exercise-muscle">{muscle}</span>
+                <span className="exercise-reps">{reps}</span>
+                <span className={`exercise-check ${isWorkoutComplete ? "checked" : ""}`}>{isWorkoutComplete && <Check size={12} />}</span>
+              </div>
+            ))}
+          </div>
+          <div className="workout-card-footer">
+                <span><ShieldCheck size={15} /> {workout.focus === "Recovery" ? "Recovery is part of progress. Choose gentle movement or rest." : "Start at a weight you can control with good form."}</span>
+            <span>{exercisesDone}/{workout.exercises.length} exercises done</span>
+          </div>
+        </div>
+        {showSummary && <WeeklyProgress plan={plan} completed={completed} level={level} weekCompletion={weekCompletion} />}
+      </section>
+    </>
+  );
+}
+
+function StatCard({ icon: Icon, label, value, suffix, trend, tone }) {
+  return (
+    <article className="stat-card">
+      <div className={`stat-icon ${tone}`}><Icon size={17} /></div>
+      <p className="stat-label">{label}</p>
+      <div className="stat-value">{value}<span>{suffix}</span></div>
+      <div className={`stat-trend ${tone}`}>{trend}</div>
+    </article>
+  );
+}
+
+function WeeklyProgress({ plan, completed, level, weekCompletion, weeklyTarget = plan.filter((item) => item.focus !== "Recovery").length }) {
+  return (
+    <div className="weekly-progress-card">
+      <div className="weekly-progress-heading">
+        <div><p className="eyebrow">CONSISTENCY LOOKS GOOD ON YOU</p><h3>Your weekly movement</h3></div>
+        <div className="week-total"><strong>{weekCompletion}<span>/{weeklyTarget}</span></strong><small>sessions this week</small></div>
+      </div>
+      <div className="movement-chart">
+        {weekDays.map((day, index) => (
+          <div className="chart-day" key={day.short}>
+            <div className="chart-track">
+              <div className={`chart-bar ${completed[`${level}-${index}`] && plan[index].focus !== "Recovery" ? "bar-done" : ""}`} style={{ height: plan[index].focus === "Recovery" ? "14%" : "78%" }}>
+                {completed[`${level}-${index}`] && plan[index].focus !== "Recovery" && <Check size={12} />}
+              </div>
+            </div>
+            <span>{day.short}</span>
+          </div>
+        ))}
+      </div>
+      <div className="chart-footer"><span><i className="legend-dot" /> Scheduled</span><span><i className="legend-dot done-dot" /> Completed</span><span className="chart-note">{weeklyTarget} training days planned</span></div>
+    </div>
+  );
+}
+
+function NutritionSummary({ checkedMeals, setCheckedMeals, mealItems = defaultMeals, profile, expanded = false }) {
+  const doneCount = Object.values(checkedMeals).filter(Boolean).length;
+  const consumed = mealItems.reduce((totals, meal, index) => {
+    if (!checkedMeals[index]) return totals;
+    return {
+      calories: totals.calories + meal.calories,
+      protein: totals.protein + meal.protein,
+      carbs: totals.carbs + meal.carbs,
+      fats: totals.fats + meal.fats,
+    };
+  }, { calories: 0, protein: 0, carbs: 0, fats: 0 });
+  return (
+    <section className={`nutrition-card ${expanded ? "nutrition-expanded" : ""}`}>
+      <div className="section-heading nutrition-heading">
+        <div><p className="eyebrow">EAT WELL, FEEL WELL</p><h2>{expanded ? "Today’s meal plan" : "Today’s nutrition"}</h2></div>
+        <span className="meal-count">{doneCount}/{mealItems.length} logged</span>
+      </div>
+      <div className="macro-summary">
+        <div className="calorie-total"><span>EXAMPLE DAILY GUIDE</span><strong>1,850 <small>kcal</small></strong><div className="calorie-progress"><i style={{ width: `${Math.min(100, (consumed.calories / 1850) * 100)}%` }} /></div><small>{Math.max(0, 1850 - consumed.calories)} kcal remaining</small></div>
+        <div className="macro-item"><div className="macro-label"><span>Protein</span><strong>{consumed.protein} <small>/ 130g</small></strong></div><div className="macro-track"><i className="protein-fill" style={{ width: `${Math.min(100, (consumed.protein / 130) * 100)}%` }} /></div></div>
+        <div className="macro-item"><div className="macro-label"><span>Carbs</span><strong>{consumed.carbs} <small>/ 220g</small></strong></div><div className="macro-track"><i className="carbs-fill" style={{ width: `${Math.min(100, (consumed.carbs / 220) * 100)}%` }} /></div></div>
+        <div className="macro-item"><div className="macro-label"><span>Fats</span><strong>{consumed.fats} <small>/ 65g</small></strong></div><div className="macro-track"><i className="fats-fill" style={{ width: `${Math.min(100, (consumed.fats / 65) * 100)}%` }} /></div></div>
+      </div>
+      <div className="meal-list">
+        {mealItems.map((meal, index) => (
+          <div className={`meal-row ${checkedMeals[index] ? "meal-logged" : ""}`} key={meal.name}>
+            <div className={`meal-icon meal-icon-${meal.icon}`}><Utensils size={15} /></div>
+            <div className="meal-copy"><small>{meal.time}</small><strong>{meal.name}</strong><span>{meal.description}</span></div>
+            <div className="meal-macros"><strong>{meal.calories}</strong><small>kcal · {meal.protein}g protein</small></div>
+            <button className={`meal-check ${checkedMeals[index] ? "checked" : ""}`} onClick={() => setCheckedMeals((previous) => ({ ...previous, [index]: !previous[index] }))} aria-label={`${checkedMeals[index] ? "Unlog" : "Log"} ${meal.name}`}>
+              {checkedMeals[index] ? <Check size={14} /> : <Plus size={14} />}
+            </button>
+          </div>
+        ))}
+      </div>
+      <div className="nutrition-note"><Sparkles size={14} /><span>{profile?.food_avoidances ? `Your food note: ${profile.food_avoidances}. These meal examples are not allergen-verified; check every ingredient label.` : "Focus on regular meals and a protein source at each one. The numbers are examples, not individualized nutrition advice."}</span></div>
+    </section>
+  );
+}
+
+function HydrationCard({ waterGlasses, setWaterGlasses }) {
+  const waterPercent = Math.min(100, Math.round((waterGlasses / 8) * 100));
+  return (
+    <section className="hydration-card">
+      <div className="section-heading">
+        <div><p className="eyebrow">A GENTLE REMINDER</p><h2>Stay hydrated</h2></div>
+        <span className="hydration-icon"><Waves size={18} /></span>
+      </div>
+      <p className="hydration-copy">A little water break can make a big difference to how you feel.</p>
+      <div className="water-visual">
+        <div className="water-glass">
+          <div className="water-fill" style={{ height: `${waterPercent}%` }} />
+          <Waves size={28} className="water-wave" />
+        </div>
+        <div className="water-amount"><strong>{waterGlasses}<span> / 8</span></strong><small>glasses today</small><span className="water-percent">{waterPercent}% of your daily target</span></div>
+      </div>
+      <div className="water-controls">
+        <button onClick={() => setWaterGlasses((value) => Math.max(0, value - 1))} aria-label="Remove one glass">−</button>
+        <div className="water-dots">{Array.from({ length: 8 }, (_, index) => <i key={index} className={index < waterGlasses ? "filled" : ""} />)}</div>
+        <button className="water-add" onClick={() => setWaterGlasses((value) => Math.min(8, value + 1))} aria-label="Add one glass"><Plus size={15} /></button>
+      </div>
+      <p className="hydration-footnote"><ShieldCheck size={13} /> Individual hydration needs vary. Sip to thirst.</p>
+    </section>
+  );
+}
+
+function NutritionPage({ checkedMeals, setCheckedMeals, mealItems, profile }) {
+  return (
+    <section className="nutrition-intro">
+      <div className="nutrition-banner">
+        <span className="banner-icon"><Salad size={23} /></span>
+        <div><strong>Progress starts with how you fuel.</strong><p>Meal ideas are set to {profile.dietary_preference.toLowerCase()}. Adjust portions to your needs and appetite.</p></div>
+        <div className="banner-balance"><span>✳</span><span>GOOD FOOD<br />GOOD MOOD</span></div>
+      </div>
+      <NutritionSummary checkedMeals={checkedMeals} setCheckedMeals={setCheckedMeals} mealItems={mealItems} profile={profile} expanded />
+    </section>
+  );
+}
+
+function SupplementsPage() {
+  const supplementRows = [
+    { number: "01", name: "Creatine monohydrate", purpose: "Strength & repeated high-intensity efforts", note: "Optional · well-studied", color: "supplement-purple" },
+    { number: "02", name: "Protein powder", purpose: "A convenient way to help meet protein needs", note: "Optional · food comes first", color: "supplement-orange" },
+    { number: "03", name: "Vitamin D", purpose: "May be useful if intake or sun exposure is low", note: "Ask a clinician about testing", color: "supplement-yellow" },
+    { number: "04", name: "Caffeine", purpose: "Can improve alertness before a workout", note: "Optional · mind your sleep", color: "supplement-blue" },
+  ];
+  return (
+    <div className="supplements-layout">
+      <section className="supplement-main">
+        <div className="supplement-banner"><span className="supplement-banner-icon"><Leaf size={22} /></span><div><strong>Food, sleep & consistency come first.</strong><p>Supplements are optional. No powder can replace a balanced diet and a good training plan.</p></div></div>
+        <div className="section-heading supplement-heading"><div><p className="eyebrow">EVIDENCE-INFORMED, ALWAYS OPTIONAL</p><h2>Know what you’re taking</h2></div></div>
+        <div className="supplement-list">
+          {supplementRows.map((item) => (
+            <article className="supplement-row" key={item.name}>
+              <span className="supplement-number">{item.number}</span><span className={`supplement-icon ${item.color}`}><Zap size={18} /></span>
+              <div className="supplement-copy"><strong>{item.name}</strong><p>{item.purpose}</p><small>{item.note}</small></div>
+              <ChevronRight size={17} className="supplement-arrow" />
+            </article>
+          ))}
+        </div>
+      </section>
+      <aside className="safety-card"><span className="safety-icon"><ShieldCheck size={20} /></span><p className="eyebrow">SAFETY FIRST</p><h3>Check before you supplement.</h3><p>Supplements can interact with medicines and aren't right for everyone. Talk with a doctor or registered dietitian, especially if you’re pregnant, managing a condition, or taking medication.</p><div className="safety-divider" /><span className="safety-foot"><Heart size={14} /> Your health is the real goal.</span></aside>
+    </div>
+  );
+}
+
+function ProgressPage({ completed, weekCompletion, weeklyTarget, level }) {
+  const consistency = weeklyTarget ? Math.round((weekCompletion / weeklyTarget) * 100) : 0;
+  const progressStats = [
+    { label: "Sessions completed", value: weekCompletion, unit: "this week", icon: Dumbbell, tone: "orange" },
+    { label: "Plan completed", value: `${consistency}%`, unit: "of this week's scheduled sessions", icon: Flame, tone: "coral" },
+    { label: "Current training level", value: level, unit: "you can change this anytime", icon: Trophy, tone: "blue" },
+  ];
+  return (
+    <div className="progress-page">
+      <div className="progress-banner"><span className="progress-banner-icon"><Sparkles size={22} /></span><div><strong>You’re doing better than you think.</strong><p>Progress is more than a number. Notice your energy, confidence, and the habits you’re building.</p></div></div>
+      <div className="progress-stats">{progressStats.map(({ label, value, unit, icon: Icon, tone }) => <article className="progress-stat" key={label}><span className={`stat-icon ${tone}`}><Icon size={17} /></span><small>{label}</small><strong>{value}</strong><span>{unit}</span></article>)}</div>
+      <WeeklyProgress plan={trainingPlans[level]} completed={completed} level={level} weekCompletion={weekCompletion} weeklyTarget={weeklyTarget} />
+      <div className="progress-tip"><span><Target size={17} /></span><div><strong>One useful focus for next week</strong><p>Pick a realistic time for your next workout and put it on your calendar. Small, repeatable plans beat perfect ones.</p></div></div>
+    </div>
+  );
+}
+
+export default App;

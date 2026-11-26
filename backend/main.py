@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from typing import Dict, Any, List
 from pathlib import Path
@@ -6,10 +6,28 @@ import asyncio
 import json
 import time
 import os
+import secrets
 import pandas as pd
 
-from backend.models import AnalysisResponse, IncidentRecord
-from backend.database import init_db, save_incident, get_all_incidents
+from backend.auth_utils import hash_password, hash_session_token, verify_password
+from backend.models import (
+    AnalysisResponse,
+    FitnessProfileRequest,
+    IncidentRecord,
+    LoginRequest,
+    SignUpRequest,
+)
+from backend.database import (
+    create_session,
+    create_user,
+    delete_session,
+    get_account_for_session,
+    get_all_incidents,
+    get_user_auth_by_email,
+    init_db,
+    save_fitness_profile,
+    save_incident,
+)
 from backend.engine import calculate_haversine, calculate_station_profile, detect_anomalies, compute_trust_and_risk
 
 # Path resolution independent of terminal launch directory
@@ -50,9 +68,18 @@ app = FastAPI(
     version="3.0.0"
 )
 
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,https://skygaurd-ai.onrender.com",
+    ).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -190,6 +217,101 @@ async def iot_simulation_broadcaster():
 async def startup_event():
     init_db()
     asyncio.create_task(iot_simulation_broadcaster())
+
+# --- Fitness Planner Account Endpoints ---
+
+SESSION_COOKIE = "fitness_session"
+SESSION_LIFETIME_SECONDS = 60 * 60 * 24 * 14
+
+
+def _set_session_cookie(request: Request, response: Response, user_id: str) -> str:
+    token = secrets.token_urlsafe(32)
+    token_hash = hash_session_token(token)
+    create_session(
+        user_id,
+        token_hash,
+        time.time() + SESSION_LIFETIME_SECONDS,
+    )
+    response.set_cookie(
+        key=SESSION_COOKIE,
+        value=token,
+        max_age=SESSION_LIFETIME_SECONDS,
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="lax",
+        path="/",
+    )
+    return token_hash
+
+
+def _current_account(request: Request) -> Dict[str, Any]:
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token:
+        raise HTTPException(status_code=401, detail="Please sign in to continue.")
+
+    account = get_account_for_session(hash_session_token(token))
+    if not account:
+        raise HTTPException(status_code=401, detail="Your session has expired. Please sign in again.")
+    return account
+
+
+@app.post("/auth/signup")
+def sign_up(payload: SignUpRequest, request: Request, response: Response):
+    salt, password_hash = hash_password(payload.password)
+    user = create_user(payload.name, payload.email, salt, password_hash)
+    if not user:
+        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+    _set_session_cookie(request, response, user["id"])
+    return {"user": user, "profile": None}
+
+
+@app.post("/auth/login")
+def log_in(payload: LoginRequest, request: Request, response: Response):
+    account = get_user_auth_by_email(payload.email)
+    if not account or not verify_password(
+        payload.password,
+        account["password_salt"],
+        account["password_hash"],
+    ):
+        raise HTTPException(status_code=401, detail="Email or password is incorrect.")
+
+    session_hash = _set_session_cookie(request, response, account["id"])
+    session = get_account_for_session(session_hash)
+    return {
+        "user": {"id": account["id"], "name": account["name"], "email": account["email"]},
+        "profile": session["profile"] if session else None,
+    }
+
+
+@app.post("/auth/logout")
+def log_out(request: Request, response: Response):
+    token = request.cookies.get(SESSION_COOKIE)
+    if token:
+        delete_session(hash_session_token(token))
+    response.delete_cookie(
+        key=SESSION_COOKIE,
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="lax",
+        path="/",
+    )
+    return {"status": "SIGNED_OUT"}
+
+
+@app.get("/auth/me")
+def get_current_user(request: Request):
+    return _current_account(request)
+
+
+@app.put("/auth/profile")
+def update_fitness_profile(
+    payload: FitnessProfileRequest,
+    request: Request,
+):
+    account = _current_account(request)
+    profile = payload.model_dump()
+    save_fitness_profile(account["user"]["id"], profile)
+    return {"user": account["user"], "profile": profile}
 
 # --- Core Platform Endpoints ---
 
